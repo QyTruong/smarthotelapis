@@ -26,4 +26,4 @@ jobs:
             
             docker-compose -f docker-compose.prod.yml up -d --build
             
-            docker image prune -
+            docker image prune -f
