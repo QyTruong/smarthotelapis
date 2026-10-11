@@ -11,12 +11,13 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 import os
 from pathlib import Path
-from dotenv import load_dotenv
+import environ
 from django.conf.global_settings import AUTH_USER_MODEL
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv()
+
+env = environ.Env(DEBUG=(bool, False))
 
 MEDIA_ROOT = '%s/hotel/static/' % BASE_DIR
 
@@ -24,12 +25,12 @@ MEDIA_ROOT = '%s/hotel/static/' % BASE_DIR
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-h%fc3p#v-0%rx^@^$*r=ss9axay2j$y2nkr$oc$*m*^(9(u%7!"
+SECRET_KEY = env('SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = env('DEBUG')
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS')
 
 
 # Application definition
@@ -96,11 +97,11 @@ WSGI_APPLICATION = "smarthotelapis.wsgi.application"
 DATABASES = {
     "default": {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': os.getenv("MYSQL_DATABASE_NAME"),
-        'USER': os.getenv("MYSQL_DATABASE_USER"),
-        'PASSWORD': os.getenv("MYSQL_DATABASE_PASSWORD"),
-        'HOST': os.getenv("MYSQL_DATABASE_HOST"),
-        'PORT': os.getenv('MYSQL_DATABASE_PORT'),
+        'NAME': env("MYSQL_DATABASE_NAME"),
+        'USER': env("MYSQL_DATABASE_USER"),
+        'PASSWORD': env("MYSQL_DATABASE_PASSWORD"),
+        'HOST': env("MYSQL_DATABASE_HOST", default="db"),
+        'PORT': env("MYSQL_DATABASE_PORT", default="3306"),
     }
 }
 
