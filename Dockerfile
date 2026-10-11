@@ -15,5 +15,5 @@ COPY . /app/
 COPY entrypoint.sh /app/
 RUN chmod +x /app/run_django.sh
 
-ENTRYPOINT ["/app/entrypoint.sh"]
+ENTRYPOINT ["/app/run_django.sh"]
 

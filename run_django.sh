@@ -1,3 +1,4 @@
+#!/bin/bash
 
 echo "=== Cài đặt thư viện từ requirements.txt ==="
 pip install -r requirements.txt
@@ -119,3 +120,8 @@ print('Services:', Service.objects.count())
 
 EOF
 
+echo "=== Gom file tĩnh (Static) ==="
+python manage.py collectstatic --no-input
+
+echo "=== Khởi động máy chủ Web ==="
+exec "$@"
