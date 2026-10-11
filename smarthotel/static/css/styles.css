@@ -1,0 +1,12 @@
+.report-wrapper {
+    display: flex;
+}
+
+.report-table {
+    width: 30%;
+}
+
+.report-chart {
+    width: 30%;
+    height: 300px;
+}
