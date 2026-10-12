@@ -1,18 +1,5 @@
 
 services:
-  db:
-    image: mysql:8.0
-    restart: always
-    volumes:
-      - mysql_prod_data:/var/lib/mysql
-    env_file:
-      - .env.production
-    environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE_NAME}
-      MYSQL_USER: ${MYSQL_DATABASE_USER}
-      MYSQL_PASSWORD: ${MYSQL_DATABASE_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_DATABASE_PASSWORD}
-
   web:
     build: .
     restart: always
@@ -21,8 +8,3 @@ services:
       - "80:8000"
     env_file:
       - .env.production
-    depends_on:
-      - db
-
-volumes:
-  mysql_prod_data:
