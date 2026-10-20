@@ -1,4 +1,3 @@
-import re
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
@@ -70,32 +69,34 @@ class UserSerializer(SimpleUserSerializer):
 
         return data
 
-# class RoomCategorySerializer(serializers.ModelSerializer):
-#     class Meta:
-#         model = RoomCategory
-#         fields = '__all__'
-#
-#
-# class RoomSerializer(ImageSerializer):
-#     room_category = RoomCategorySerializer(read_only=True)
-#
-#     class Meta:
-#         model = Room
-#         fields = ['id', 'name', 'description', 'image', 'room_category']
-#
-#
-# class ServiceCategorySerializer(serializers.ModelSerializer):
-#     class Meta:
-#         model = ServiceCategory
-#         fields = ['id', 'name']
-#
-# class ServiceSerializer(ImageSerializer):
-#     service_category = ServiceCategorySerializer(read_only=True)
-#
-#     class Meta:
-#         model = Service
-#         fields = ['id', 'name', 'description', 'price', 'image', 'service_category']
-#
+class RoomCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RoomCategory
+        fields = '__all__'
+
+
+class RoomSerializer(ImageSerializer):
+    room_category = RoomCategorySerializer(read_only=True)
+
+    class Meta:
+        model = Room
+        ordering = ['name']
+        fields = ['id', 'name', 'description', 'price', 'image', 'room_category']
+
+
+class ServiceCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServiceCategory
+        fields = '__all__'
+
+class ServiceSerializer(ImageSerializer):
+    service_category = ServiceCategorySerializer(read_only=True)
+
+    class Meta:
+        model = Service
+        ordering = ['name']
+        fields = ['id', 'name', 'description', 'price', 'image', 'service_category']
+
 # class BookingRoomSerializer(serializers.ModelSerializer):
 #     room_name = serializers.SerializerMethodField()
 #

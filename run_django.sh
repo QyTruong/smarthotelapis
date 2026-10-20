@@ -59,28 +59,28 @@ u3.save()
 
 # RoomCategory
 
-rc1, _ = RoomCategory.objects.get_or_create(name='Standard', defaults={'price': Decimal('500000.00')})
-rc2, _ = RoomCategory.objects.get_or_create(name='Deluxe', defaults={'price': Decimal('900000.00')})
-rc3, _ = RoomCategory.objects.get_or_create(name='Suite', defaults={'price': Decimal('1500000.00')})
-rc4, _ = RoomCategory.objects.get_or_create(name='Family', defaults={'price': Decimal('1200000.00')})
+rc1, _ = RoomCategory.objects.get_or_create(name='Standard')
+rc2, _ = RoomCategory.objects.get_or_create(name='Deluxe')
+rc3, _ = RoomCategory.objects.get_or_create(name='Suite')
+rc4, _ = RoomCategory.objects.get_or_create(name='Family')
 
 # Rooms
 
-r1 = Room.objects.get_or_create(name='Room 101', defaults={'description': 'Standard room on the first floor', 'room_category': rc1})[0]
-r2 = Room.objects.get_or_create(name='Room 102', defaults={'description': 'Standard room with city view', 'room_category': rc1})[0]
-r3 = Room.objects.get_or_create(name='Room 103', defaults={'description': 'Standard room with comfortable bed', 'room_category': rc1})[0]
-r4 = Room.objects.get_or_create(name='Room 104', defaults={'description': 'Standard room near the elevator', 'room_category': rc1})[0]
-r5 = Room.objects.get_or_create(name='Room 201', defaults={'description': 'Deluxe room with a beautiful view', 'room_category': rc2})[0]
-r6 = Room.objects.get_or_create(name='Room 202', defaults={'description': 'Deluxe room with king-size bed', 'room_category': rc2})[0]
-r7 = Room.objects.get_or_create(name='Room 203', defaults={'description': 'Deluxe room with modern furniture', 'room_category': rc2})[0]
-r8 = Room.objects.get_or_create(name='Room 204', defaults={'description': 'Deluxe room with balcony', 'room_category': rc2})[0]
-r9 = Room.objects.get_or_create(name='Room 301', defaults={'description': 'Luxury suite with separate living room', 'room_category': rc3})[0]
-r10 = Room.objects.get_or_create(name='Room 302', defaults={'description': 'Premium suite with panoramic view', 'room_category': rc3})[0]
-r11 = Room.objects.get_or_create(name='Room 303',defaults={'description': 'Executive suite with elegant interior', 'room_category': rc3})[0]
-r12 = Room.objects.get_or_create(name='Room 304',defaults={'description': 'Luxury suite with spacious bathroom', 'room_category': rc3})[0]
-r13 = Room.objects.get_or_create(name='Room 401',defaults={'description': 'Family room suitable for four guests', 'room_category': rc4})[0]
-r14 = Room.objects.get_or_create(name='Room 402', defaults={'description': 'Family room with two large beds', 'room_category': rc4})[0]
-r15 = Room.objects.get_or_create(name='Room 403',defaults={'description': 'Spacious family room with city view', 'room_category': rc4})[0]
+r1 = Room.objects.update_or_create(name='Room 101', defaults={'price': Decimal('500000.00') , 'description': 'Standard room on the first floor', 'room_category': rc1})[0]
+r2 = Room.objects.update_or_create(name='Room 102', defaults={'price': Decimal('700000.00'), 'description': 'Standard room with city view', 'room_category': rc1})[0]
+r3 = Room.objects.update_or_create(name='Room 103', defaults={'price': Decimal('600000.00'), 'description': 'Standard room with comfortable bed', 'room_category': rc1})[0]
+r4 = Room.objects.update_or_create(name='Room 104', defaults={'price': Decimal('650000.00'), 'description': 'Standard room near the elevator', 'room_category': rc1})[0]
+r5 = Room.objects.update_or_create(name='Room 201', defaults={'price': Decimal('1200000.00'), 'description': 'Deluxe room with a beautiful view', 'room_category': rc2})[0]
+r6 = Room.objects.update_or_create(name='Room 202', defaults={'price': Decimal('1300000.00'), 'description': 'Deluxe room with king-size bed', 'room_category': rc2})[0]
+r7 = Room.objects.update_or_create(name='Room 203', defaults={'price': Decimal('1100000.00'), 'description': 'Deluxe room with modern furniture', 'room_category': rc2})[0]
+r8 = Room.objects.update_or_create(name='Room 204', defaults={'price': Decimal('160000.00'), 'description': 'Deluxe room with balcony', 'room_category': rc2})[0]
+r9 = Room.objects.update_or_create(name='Room 301', defaults={'price': Decimal('900000.00'), 'description': 'Luxury suite with separate living room', 'room_category': rc3})[0]
+r10 = Room.objects.update_or_create(name='Room 302', defaults={'price': Decimal('990000.00'), 'description': 'Premium suite with panoramic view', 'room_category': rc3})[0]
+r11 = Room.objects.update_or_create(name='Room 303',defaults={'price': Decimal('800000.00'), 'description': 'Executive suite with elegant interior', 'room_category': rc3})[0]
+r12 = Room.objects.update_or_create(name='Room 304',defaults={'price': Decimal('1700000.00'), 'description': 'Luxury suite with spacious bathroom', 'room_category': rc3})[0]
+r13 = Room.objects.update_or_create(name='Room 401',defaults={'price': Decimal('1800000.00'), 'description': 'Family room suitable for four guests', 'room_category': rc4})[0]
+r14 = Room.objects.update_or_create(name='Room 402', defaults={'price': Decimal('1400000.00'), 'description': 'Family room with two large beds', 'room_category': rc4})[0]
+r15 = Room.objects.update_or_create(name='Room 403',defaults={'price': Decimal('1200000.00'), 'description': 'Spacious family room with city view', 'room_category': rc4})[0]
 
 # ServiceCategory
 
