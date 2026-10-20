@@ -16,7 +16,6 @@ class BaseModel(models.Model):
 
 class RoomCategory(models.Model):
     name = models.CharField(max_length=50)
-    price = models.DecimalField(decimal_places=2, max_digits=12)
 
     def __str__(self):
         return self.name
@@ -25,6 +24,7 @@ class Room(BaseModel):
     name = models.CharField(max_length=50, null=False)
     image = CloudinaryField(null=True)
     description = models.TextField(null=True)
+    price = models.DecimalField(default=0, decimal_places=2, max_digits=12)
     room_category = models.ForeignKey(RoomCategory, related_name='rooms', on_delete=models.CASCADE)
 
     def __str__(self):

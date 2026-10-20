@@ -18,6 +18,7 @@ from django.conf.global_settings import AUTH_USER_MODEL
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env(DEBUG=(bool, False))
+environ.Env.read_env(BASE_DIR / ".env.development")
 
 MEDIA_ROOT = '%s/hotel/static/' % BASE_DIR
 

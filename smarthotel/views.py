@@ -5,7 +5,9 @@ from rest_framework.response import Response
 from . import serializers
 from .models import RoomCategory, Room, BookingRoom, User, Service, Booking, Receipt
 from .paginators import ServicePagination, RoomPagination
-from .serializers import UserSerializer
+from .serializers import UserSerializer, RoomCategorySerializer, RoomSerializer, ServiceCategorySerializer, \
+    ServiceSerializer
+
 
 class UserView(mixins.CreateModelMixin, viewsets.GenericViewSet):
     serializer_class = serializers.UserSerializer
@@ -26,6 +28,65 @@ class UserView(mixins.CreateModelMixin, viewsets.GenericViewSet):
             user = serializer.save()
 
         return Response(serializers.UserSerializer(user).data, status=status.HTTP_200_OK)
+
+class RoomCategoryView(viewsets.ViewSet, generics.ListAPIView):
+    queryset = RoomCategory.objects.all()
+    serializer_class = RoomCategorySerializer
+
+class RoomView(viewsets.ViewSet, generics.ListAPIView):
+    queryset = Room.objects.filter(active=True)
+    serializer_class = RoomSerializer
+    pagination_class = RoomPagination
+
+    def get_queryset(self):
+        queryset = self.queryset
+
+        kw = self.request.query_params.get('kw')
+
+        min_price = self.request.query_params.get('min_price')
+        max_price = self.request.query_params.get('max_price')
+
+        if kw:
+            queryset = queryset.filter(name__icontains=kw)
+
+        if min_price:
+            queryset = queryset.filter(price__gte=min_price)
+
+        if max_price:
+            queryset = queryset.filter(price__lte=max_price)
+
+        return queryset
+
+class ServiceCategoryView(viewsets.ViewSet, generics.ListAPIView):
+    queryset = Service.objects.filter(active=True)
+    serializer_class = ServiceCategorySerializer
+
+
+class ServiceView(viewsets.ViewSet, generics.ListAPIView):
+    queryset = Service.objects.filter(active=True)
+    serializer_class = ServiceSerializer
+    pagination_class = ServicePagination
+
+    def get_queryset(self):
+        queryset = self.queryset
+
+        kw = self.request.query_params.get('kw')
+
+        min_price = self.request.query_params.get('min_price')
+        max_price = self.request.query_params.get('max_price')
+
+        if kw:
+            queryset = queryset.filter(name__icontains=kw)
+
+        if min_price:
+            queryset = queryset.filter(price__gte=min_price)
+
+        if max_price:
+            queryset = queryset.filter(price__lte=max_price)
+
+        return queryset
+
+
 
 # class BookingView(viewsets.ViewSet, generics.CreateAPIView):
 #     queryset = Booking.objects.all()
@@ -92,59 +153,4 @@ class UserView(mixins.CreateModelMixin, viewsets.GenericViewSet):
 #             'payment_amount': receipt.payment_method
 #         }, status=status.HTTP_200_OK)
 
-
-# class RoomCategoryView(viewsets.ViewSet, generics.ListAPIView):
-#     queryset = RoomCategory.objects.all()
-#     serializer_class = RoomCategorySerializer
-#
-# class RoomView(viewsets.ViewSet, generics.ListAPIView):
-#     queryset = Room.objects.filter(active=True)
-#     serializer_class = RoomSerializer
-#     pagination_class = RoomPagination
-#
-#     def get_queryset(self):
-#         queryset = self.queryset
-#
-#         kw = self.request.query_params.get('kw')
-#
-#         max_price = self.request.query_params.get('max_price')
-#
-#         start_date = self.request.query_params.get('start_date')
-#         end_date = self.request.query_params.get('end_date')
-#
-#         if kw:
-#             queryset = queryset.filter(name__icontains=kw)
-#
-#         if start_date and end_date:
-#             busy_rooms = BookingRoom.objects.filter(
-#                 booking__status__in=[
-#                     Booking.Status.PENDING,
-#                     Booking.Status.CONFIRMED
-#                 ],
-#                 start_date__lte=end_date,
-#                 end_date__gte=start_date,
-#             ).values('room_id')
-#
-#             queryset = Room.objects.filter(active=True).exclude(id__in=busy_rooms)
-#
-#         if max_price:
-#             queryset = queryset.filter(room_category__price__lte=max_price)
-#
-#
-#         cate_id = self.request.query_params.get('room_category_id')
-#         if cate_id:
-#             queryset = queryset.filter(room_category_id=cate_id)
-#
-#         return queryset
-#
-#
-# class ServiceCategoryView(viewsets.ViewSet, generics.ListAPIView):
-#     queryset = Service.objects.filter(active=True)
-#     serializer_class = ServiceCategorySerializer
-#
-#
-# class ServiceView(viewsets.ViewSet, generics.ListAPIView):
-#     queryset = Service.objects.filter(active=True)
-#     serializer_class = ServiceSerializer
-#     pagination_class = ServicePagination
 
