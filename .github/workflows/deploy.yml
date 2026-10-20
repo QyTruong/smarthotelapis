@@ -20,7 +20,7 @@ jobs:
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_PRIVATE_KEY }}
           script: |
-            cd /home/ubuntu/smarthotelapis
+            cd /home/ubuntu/services/smarthotelapis
             
             git pull origin main
             
