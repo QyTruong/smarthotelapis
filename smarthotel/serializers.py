@@ -1,6 +1,8 @@
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
 from .models import Room, RoomCategory, Service, User, BookingRoom, ServiceCategory, BookingService, Booking, \
     Receipt
 
@@ -13,16 +15,24 @@ class ImageSerializer(serializers.ModelSerializer):
 
         return data
 
-class SimpleUserSerializer(serializers.ModelSerializer):
+
+class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        
+        data.update({
+            'username': self.user.username,
+            'email': self.user.email,
+            'role': self.user.role,
+            'avatar': self.user.avatar.url if self.user.avatar else None,
+        })
+        return data
+
+
+class UserRegistrationSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'avatar']
-
-
-class UserSerializer(SimpleUserSerializer):
-    class Meta:
-        model = SimpleUserSerializer.Meta.model
-        fields = SimpleUserSerializer.Meta.fields + ['id', 'username', 'email', 'password', 'avatar']
+        fields = ['username', 'email', 'password', 'phone_number', 'avatar']
         extra_kwargs = {
             'password': {
                 'write_only': True
@@ -60,7 +70,7 @@ class UserSerializer(SimpleUserSerializer):
         user = User(**validated_data)
         user.set_password(user.password)
         user.save()
-
+ 
         return user
 
     def to_representation(self, instance):
@@ -69,6 +79,31 @@ class UserSerializer(SimpleUserSerializer):
 
         return data
 
+
+class BookingHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Booking
+        fields = ['id', 'status', 'created_at']
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    bookings = BookingHistorySerializer(many=True, read_only=True)
+    password = serializers.CharField(write_only=True, required=False, min_length=6)
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'email', 'phone_number', 'avatar', 'role', 'password', 'bookings']
+        # Fields user can not modify
+        read_only_fields = ['id', 'role', 'username']
+
+    def update(self, instance, validated_data):
+        # Hash after user change password
+        if 'password' in validated_data:
+            password = validated_data.pop('password')
+            instance.set_password(password)
+        return super().update(instance, validated_data)
+
+
 class RoomCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = RoomCategory
@@ -76,12 +111,22 @@ class RoomCategorySerializer(serializers.ModelSerializer):
 
 
 class RoomSerializer(ImageSerializer):
+    # Use for GET
     room_category = RoomCategorySerializer(read_only=True)
+    
+    # Use for POST/PUT
+    room_category_id = serializers.PrimaryKeyRelatedField(queryset=RoomCategory.objects.all(), source='room_category', write_only=True)
 
     class Meta:
         model = Room
-        ordering = ['name']
-        fields = ['id', 'name', 'description', 'price', 'image', 'room_category']
+        ordering = ['name'] 
+        fields = ['id', 'name', 'capacity','description', 'price', 'image', 'room_category', 'room_category_id', 'active']
+
+class RoomStatusUpdateSerializer(serializers.ModelSerializer):
+    # Use only for update room's status
+    class Meta:
+        model = Room
+        fields = ['status']
 
 
 class ServiceCategorySerializer(serializers.ModelSerializer):
@@ -96,6 +141,8 @@ class ServiceSerializer(ImageSerializer):
         model = Service
         ordering = ['name']
         fields = ['id', 'name', 'description', 'price', 'image', 'service_category']
+
+
 
 # class BookingRoomSerializer(serializers.ModelSerializer):
 #     room_name = serializers.SerializerMethodField()

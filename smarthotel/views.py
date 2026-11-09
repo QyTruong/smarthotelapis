@@ -1,68 +1,116 @@
 from rest_framework import viewsets, generics, parsers, permissions, status, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework.views import APIView
+
 
 from . import serializers
 from .models import RoomCategory, Room, BookingRoom, User, Service, Booking, Receipt
 from .paginators import ServicePagination, RoomPagination
-from .serializers import UserSerializer, RoomCategorySerializer, RoomSerializer, ServiceCategorySerializer, \
-    ServiceSerializer
+from .serializers import UserRegistrationSerializer, UserProfileSerializer, RoomCategorySerializer, RoomSerializer, ServiceCategorySerializer, \
+    ServiceSerializer, RoomStatusUpdateSerializer,CustomTokenObtainPairSerializer
+from .perms import IsReceptionistOrHousekeeper
 
 
-class UserView(mixins.CreateModelMixin, viewsets.GenericViewSet):
-    serializer_class = serializers.UserSerializer
-    parser_classes = [parsers.MultiPartParser]
+# /api/auth/login/
+class CustomTokenObtainPairView(TokenObtainPairView):
+    serializer_class = CustomTokenObtainPairSerializer
 
-    def get_permissions(self):
-        if self.action == 'create':
-            return [permissions.AllowAny()]
 
-        return [permissions.IsAuthenticated()]
+# /api/register/
+class UserRegistrationView(generics.CreateAPIView):
+    serializer_class = UserRegistrationSerializer
+    permission_classes = [permissions.AllowAny]
 
-    @action(methods=['get', 'patch'], url_path='current-user', detail=False)
-    def current_user(self, request):
-        user = request.user
-        if request.method.__eq__('PATCH'):
-            serializer = serializers.SimpleUserSerializer(user, data=request.data)
-            serializer.is_valid(raise_exception=True)
-            user = serializer.save()
+# /api/users/me/ 
+class UserProfileView(generics.RetrieveUpdateAPIView):
+    serializer_class = UserProfileSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
-        return Response(serializers.UserSerializer(user).data, status=status.HTTP_200_OK)
+    def get_object(self):
+        return self.request.user
 
-class RoomCategoryView(viewsets.ViewSet, generics.ListAPIView):
+# /api/auth/logout/
+class LogoutView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        try:
+            refresh_token = request.data.get("refresh")
+            
+            if not refresh_token:
+                return Response({"message": "Refresh token is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Push refresh_token to blacklist
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+
+            return Response({"message": "Logout successfully."}, status=status.HTTP_205_RESET_CONTENT)
+        except Exception as e:
+            return Response({"message": "Invalid token "}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class RoomCategoryViewSet(viewsets.ViewSet, generics.ListAPIView):
     queryset = RoomCategory.objects.all()
     serializer_class = RoomCategorySerializer
 
-class RoomView(viewsets.ViewSet, generics.ListAPIView):
-    queryset = Room.objects.filter(active=True)
+class PublicRoomViewSet(viewsets.ReadOnlyModelViewSet):
+    # /api/rooms/ (list and search)
+    # /api/rooms/{id}/ (detail)
     serializer_class = RoomSerializer
-    pagination_class = RoomPagination
-
+    permission_classes = [permissions.AllowAny]
+    
     def get_queryset(self):
-        queryset = self.queryset
-
-        kw = self.request.query_params.get('kw')
-
+        queryset = Room.objects.filter(active=True)
+         
+        start_date = self.request.query_params.get('start_date')
+        end_date = self.request.query_params.get('end_date')
+        capacity = self.request.query_params.get('capacity')
+        category_id = self.request.query_params.get('category_id')
         min_price = self.request.query_params.get('min_price')
         max_price = self.request.query_params.get('max_price')
 
-        if kw:
-            queryset = queryset.filter(name__icontains=kw)
-
+        if capacity:
+            queryset = queryset.filter(capacity__gte=capacity)
+                
         if min_price:
             queryset = queryset.filter(price__gte=min_price)
 
         if max_price:
             queryset = queryset.filter(price__lte=max_price)
+        
+        if category_id:
+            queryset = queryset.filter(room_category_id=category_id)
+
+        if start_date and end_date:
+            overlapping_rooms = BookingRoom.objects.filter(
+                ~Q(booking__status='CANCELED'),
+                start_date__lt=end_date,
+                end_date__gt=start_date
+            ).values_list('room_id', flat=True)
+            
+            queryset = queryset.exclude(id__in=overlapping_rooms)
 
         return queryset
 
-class ServiceCategoryView(viewsets.ViewSet, generics.ListAPIView):
-    queryset = Service.objects.filter(active=True)
+
+class RoomStatusUpdateView(generics.UpdateAPIView):
+    # /api/rooms/{id}/status/ (Only staff)
+    queryset = Room.objects.all()
+    serializer_class = RoomStatusUpdateSerializer
+    permission_classes = [IsReceptionistOrHousekeeper]
+    http_method_names= ['patch']
+    
+
+# /api/service-categories/
+class ServiceCategoryViewSet(viewsets.ViewSet, generics.ListAPIView):
+    queryset = Service.objects.all()
     serializer_class = ServiceCategorySerializer
 
 
-class ServiceView(viewsets.ViewSet, generics.ListAPIView):
+# /api/services/
+class PublicServiceViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Service.objects.filter(active=True)
     serializer_class = ServiceSerializer
     pagination_class = ServicePagination
