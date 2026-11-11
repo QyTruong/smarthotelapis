@@ -10,7 +10,7 @@ from .models import RoomCategory, Room, BookingRoom, User, Service, Booking, Rec
 from .paginators import ServicePagination, RoomPagination
 from .serializers import UserRegistrationSerializer, UserProfileSerializer, RoomCategorySerializer, RoomSerializer, ServiceCategorySerializer, \
     ServiceSerializer, RoomStatusUpdateSerializer,CustomTokenObtainPairSerializer
-from .perms import IsReceptionistOrHousekeeper
+from .perms import IsReceptionistOrHousekeeper, IsManagerOrReceptionist
 
 
 # /api/auth/login/
@@ -51,13 +51,14 @@ class LogoutView(APIView):
             return Response({"message": "Invalid token "}, status=status.HTTP_400_BAD_REQUEST)
 
 
+# /api/room-categories/
 class RoomCategoryViewSet(viewsets.ViewSet, generics.ListAPIView):
     queryset = RoomCategory.objects.all()
     serializer_class = RoomCategorySerializer
 
-class PublicRoomViewSet(viewsets.ReadOnlyModelViewSet):
-    # /api/rooms/ (list and search)
-    # /api/rooms/{id}/ (detail)
+
+#/api/rooms/ (list and search) and /api/rooms/{id}/ (detail)
+class PublicRoomViewSet(viewsets.ReadOnlyModelViewSet): 
     serializer_class = RoomSerializer
     permission_classes = [permissions.AllowAny]
     
@@ -95,8 +96,8 @@ class PublicRoomViewSet(viewsets.ReadOnlyModelViewSet):
         return queryset
 
 
-class RoomStatusUpdateView(generics.UpdateAPIView):
-    # /api/rooms/{id}/status/ (Only staff)
+# /api/rooms/{id}/status/ (Only staff)
+class RoomStatusUpdateView(generics.UpdateAPIView): 
     queryset = Room.objects.all()
     serializer_class = RoomStatusUpdateSerializer
     permission_classes = [IsReceptionistOrHousekeeper]
@@ -135,70 +136,101 @@ class PublicServiceViewSet(viewsets.ReadOnlyModelViewSet):
         return queryset
 
 
+# /api/bookings/
+class BookingViewSet(viewsets.ModelViewSet):
+    queryset = Booking.objects.all().order_by('-created_at')
 
-# class BookingView(viewsets.ViewSet, generics.CreateAPIView):
-#     queryset = Booking.objects.all()
-#     serializer_class = BookingSerializer
-#     permission_classes = [permissions.IsAuthenticated]
-#
-#     @action(methods=['get'], url_path='my-bookings', detail=False)
-#     def get_bookings(self, request):
-#         queryset = Booking.objects.filter(user=self.request.user)
-#         return Response({
-#             'count': queryset.count(),
-#             'bookings': BookingSerializer(queryset, many=True).data
-#         })
-#
-#
-#     @action(methods=['delete'], url_path='cancel', detail=True)
-#     def cancel(self, request, pk):
-#         booking = Booking.objects.filter(user=request.user, pk=pk).first()
-#
-#         if not booking:
-#             return Response({'error': 'Đăng ký không tồn tại'}, status=status.HTTP_404_NOT_FOUND)
-#
-#         if booking.status == Booking.Status.CANCELED:
-#             return Response({'error': 'Đăng ký đã được hủy trước đó'}, status=status.HTTP_400_BAD_REQUEST)
-#
-#         if booking.status == Booking.Status.CONFIRMED:
-#             return Response({'error': 'Không thể hủy đăng ký đã được thanh toán'}, status=status.HTTP_400_BAD_REQUEST)
-#
-#
-#         booking.status = Booking.Status.CANCELED
-#         booking.save()
-#
-#         return Response({'message': 'Hủy đăng ký thành công'}, status=status.HTTP_204_NO_CONTENT)
-#
-#
-#     @action(methods=['post'], detail=True, url_path='pay')
-#     def pay(self, request, pk):
-#         booking = Booking.objects.filter(user=request.user, pk=pk).first()
-#
-#         if not booking:
-#             return Response({'error': 'Đăng ký không tồn tại'}, status=status.HTTP_404_NOT_FOUND)
-#
-#         if booking.status == Booking.Status.CONFIRMED:
-#             return Response({'error': 'Đăng ký này đã được thanh toán, không thể thanh toán nữa'}, status=status.HTTP_400_BAD_REQUEST)
-#
-#         if booking.status == Booking.Status.CANCELED:
-#             return Response({'error': 'Đăng ký này đã bị hủy, không thể thanh toán'}, status=status.HTTP_400_BAD_REQUEST)
-#
-#
-#         receipt = booking.receipt
-#         payment_method = request.data.get('payment_method')
-#
-#         receipt.payment_method = payment_method
-#         receipt.payment_status = Receipt.PaymentStatus.PAID
-#         receipt.payment_date = timezone.now()
-#         receipt.save()
-#
-#         booking.status = Booking.Status.CONFIRMED
-#         booking.save()
-#
-#         return Response({
-#             'message': 'Thanh toán thành công',
-#             'total_amount': receipt.total_amount,
-#             'payment_amount': receipt.payment_method
-#         }, status=status.HTTP_200_OK)
+    def get_permissions(self):
+        if self.action in ['create', 'list', 'retrieve']:
+            return [permissions.IsAuthenticated()]
+        
+        return [IsManagerOrReceptionist()]
 
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return BookingCreateSerializer
+        
+        return BookingListDetailSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        queryset = super().get_queryset()
+        
+        if user.role == 'CUSTOMER':
+            queryset = queryset.filter(user=user)
+            
+        status_param = self.request.query_params.get('status')
+        
+        if status_param:
+            queryset = queryset.filter(status=status_param)
+            
+        return queryset
+
+    # /api/bookings/{id}/services/
+    @action(detail=True, methods=['post'], serializer_class=AddBookingServiceSerializer)
+    def services(self, request, pk=None):
+        booking = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        service_id = serializer.validated_data['service_id']
+        quantity = serializer.validated_data['quantity']
+        
+        try:
+            service = Service.objects.get(id=service_id)
+        except Service.DoesNotExist:
+            return Response({"message": "Service does not exist"}, status=status.HTTP_404_NOT_FOUND)
+
+        with transaction.atomic():
+            BookingService.objects.create(booking=booking, service=service, unit_price=service.price, quantity=quantity, use_time=serializer.validated_data.get('use_time'))
+            
+            receipt = booking.receipt
+            receipt.total_amount += (service.price * quantity)
+            receipt.save()
+
+        return Response({"message": "Add service successfully"}, status=status.HTTP_201_CREATED)\
+
+    # /api/bookings/{id}/status/
+    @action(detail=True, IsReceptionistOrHousekeeper=['patch'], permission_classes=[IsManagerOrReceptionist])
+    def status(self, request, pk=None):
+        booking = self.get_object()
+        serializer = BookingStatusUpdateSerializer(booking, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
+
+
+
+# /api/booking-rooms/{id}/check-in-out/
+class BookingRoomCheckInOutView(get_serializers.UpdateAPIView):
+    queryset = BookingRoom.objects.all()
+    serializer_class = CheckInOutSerializer
+    permission_classes = [IsManagerOrReceptionist]
+
+    def update(self, request, *args, **kwargs):
+        booking_room = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        action_type = serializer.validated_data['action']
+        room = booking_room.room
+        booking = booking_room.booking
+
+        with transaction.atomic():
+            if action_type == 'check_in':
+                booking_room.check_in = timezone.now()
+                room.status = Room.Status.OCCUPIED
+                booking.status = Booking.Status.CHECKED_IN
+            
+            elif action_type == 'check_out':
+                booking_room.check_out = timezone.now()
+                room.status = Room.Status.CLEANING
+                booking.status = Booking.Status.CHECKED_OUT
+
+            booking_room.save()
+            room.save()
+            booking.save()
+
+        return Response({"message": f"Perform {action_type} successfully"})
 
