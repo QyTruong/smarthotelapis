@@ -39,32 +39,32 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             }
         }
 
-    def validate_password(self, value):
-        validate_password(value)
+    def validate_password(self, data):
+        validate_password(data)
 
-        return value
+        return data
 
-    def validate_username(self, value):
-        queryset = User.objects.filter(username__iexact=value)
+    def validate_username(self, data):
+        queryset = User.objects.filter(username__iexact=data)
 
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
 
-        if value and queryset.exists():
+        if data and queryset.exists():
             raise serializers.ValidationError('This username is already in use.')
 
-        return value
+        return data
 
-    def validate_email(self, value):
-        queryset = User.objects.filter(email__iexact=value)
+    def validate_email(self, data):
+        queryset = User.objects.filter(email__iexact=data)
 
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
 
-        if value and queryset.exists():
+        if data and queryset.exists():
             raise serializers.ValidationError('This email is already in use')
 
-        return value
+        return data
 
     def create(self, validated_data):
         user = User(**validated_data)
@@ -143,96 +143,96 @@ class ServiceSerializer(ImageSerializer):
         fields = ['id', 'name', 'description', 'price', 'image', 'service_category']
 
 
+class BookingServiceSerializer(serializers.ModelSerializer):
+    service_name = serializers.CharField(source='service.name', read_only=True)
+    class Meta:
+        model = BookingService
+        fields = ['id', 'service', 'service_name', 'unit_price', 'quantity', 'use_time']
 
-# class BookingRoomSerializer(serializers.ModelSerializer):
-#     room_name = serializers.SerializerMethodField()
-#
-#     class Meta:
-#         model = BookingRoom
-#         fields = ['room', 'room_name', 'price_per_night', 'start_date', 'end_date']
-#
-#     def get_room_name(self, obj):
-#         return obj.room.name
-#
-#
-# class BookingServiceSerializer(serializers.ModelSerializer):
-#     service_name = serializers.SerializerMethodField()
-#
-#     class Meta:
-#         model = BookingService
-#         fields = ['service', 'service_name', 'unit_price', 'quantity']
-#
-#     def get_service_name(self, obj):
-#         return obj.service.name
-#
-#
-# class BookingSerializer(serializers.ModelSerializer):
-#     booking_rooms = BookingRoomSerializer(many=True)
-#     booking_services = BookingServiceSerializer(many=True, required=False)
-#
-#     class Meta:
-#         model = Booking
-#         fields = ['id', 'booking_rooms', 'booking_services', 'status']
-#
-#     @transaction.atomic
-#     def create(self, validated_data):
-#         request = self.context.get('request')
-#         user = request.user
-#
-#         booking_rooms = validated_data.pop('booking_rooms')
-#         booking_services = validated_data.pop('booking_services')
-#
-#         booking = Booking.objects.create(user=user)
-#
-#         room_total_amount = 0
-#         for br in booking_rooms:
-#             start_date = br['start_date']
-#             end_date = br['end_date']
-#             price_per_night = br['price_per_night']
-#             room = br['room']
-#
-#
-#             if start_date > end_date:
-#                 raise serializers.ValidationError({'error': 'Ngày bắt đầu phải trước ngày kết thúc'})
-#
-#             conflict = BookingRoom.objects.filter(
-#                 room=room, booking__status__in=[Booking.Status.CONFIRMED],
-#                 start_date__lte=end_date, end_date__gte=start_date
-#             ).exists()
-#
-#             if conflict:
-#                 raise serializers.ValidationError({'error':
-#                     f'Phòng {room.name} đã được đặt trong khoảng thời gian {start_date} - {end_date}, '
-#                     f'Vui lòng đặt phòng hoặc ngày khác'
-#                 })
-#
-#             nights = (end_date - start_date).days + 1
-#             room_total_amount += price_per_night * nights
-#
-#             BookingRoom.objects.create(booking=booking, **br)
-#
-#         service_total_amount = 0
-#         for bs in booking_services:
-#             unit_price = bs['unit_price']
-#             quantity = bs['quantity']
-#             service = bs['service']
-#
-#             if quantity <= 0:
-#                 raise serializers.ValidationError(f'Vui lòng biết số lượng dịch vụ {service.name} bạn muốn đặt')
-#
-#             service_total_amount += unit_price * quantity
-#
-#             BookingService.objects.create(booking=booking, **bs)
-#
-#
-#         total_amount = room_total_amount + service_total_amount
-#
-#         Receipt.objects.create(booking=booking, total_amount=total_amount)
-#
-#         return booking
+class BookingRoomSerializer(serializers.ModelSerializer):
+    room_name = serializers.CharField(source='room.name', read_only=True)
+    class Meta:
+        model = BookingRoom
+        fields = ['id', 'room', 'room_name', 'price_per_night', 'start_date', 'end_date', 'check_in', 'check_out']
 
 
+class BookingCreateSerializer(serializers.ModelSerializer):
+    room_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True)
+    start_date = serializers.DateField(write_only=True)
+    end_date = serializers.DateField(write_only=True)
 
+    class Meta:
+        model = Booking
+        fields = ['id', 'room_ids', 'start_date', 'end_date', 'special_requests']
+
+    def validate(self, data):
+        if data['start_date'] >= data['end_date']:
+            raise serializers.ValidationError("Boooking date muse be after checking-out")
+        
+        overlapping_bookings = BookingRoom.objects.filter(
+            room_id__in=data['room_ids'],
+            start_date__lt=data['end_date'],
+            end_date__gt=data['start_date']
+        ).exclude(booking__status='CANCELED')
+
+        if overlapping_bookings.exists():
+            raise serializers.ValidationError("Sorry, bookings you chose is overlapping date")
+        
+        return data
+
+    def create(self, validated_data):
+        room_ids = validated_data.pop('room_ids')
+        start_date = validated_data.pop('start_date')
+        end_date = validated_data.pop('end_date')
+        user = self.context['request'].user
+        nights = (end_date - start_date).days
+
+        with transaction.atomic():
+            booking = Booking.objects.create(user=user, status=Booking.Status.PENDING, special_requests=validated_data.get('special_requests', ''))
+            
+            rooms = Room.objects.filter(id__in=room_ids)
+            total_room_price = 0
+            booking_rooms = []
+            
+            for room in rooms:
+                booking_rooms.append(
+                    BookingRoom(booking=booking,room=room, price_per_night=room.price,start_date=start_date, end_date=end_date)
+                )
+
+                total_room_price += room.price * nights
+            
+            BookingRoom.objects.bulk_create(booking_rooms)
+
+            Receipt.objects.create(booking=booking, total_amount=total_room_price)
+
+        return booking
+
+
+class BookingListDetailSerializer(serializers.ModelSerializer):
+    booking_rooms = BookingRoomSerializer(many=True, read_only=True)
+    booking_services = BookingServiceSerializer(many=True, read_only=True)
+    total_amount = serializers.DecimalField(source='receipt.total_amount', max_digits=12, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = Booking
+        fields = ['id', 'user', 'status', 'special_requests', 'total_amount', 'booking_rooms', 'booking_services', 'created_at']
+
+
+class AddBookingServiceSerializer(serializers.Serializer):
+    service_id = serializers.IntegerField()
+    quantity = serializers.IntegerField(default=1)
+    use_time = serializers.DateTimeField(required=False)
+
+
+class BookingStatusUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Booking
+        fields = ['status']
+
+
+class CheckInOutSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=['check_in', 'check_out'])
+    
 
 
 
