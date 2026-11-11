@@ -9,7 +9,8 @@ from . import serializers
 from .models import RoomCategory, Room, BookingRoom, User, Service, Booking, Receipt
 from .paginators import ServicePagination, RoomPagination
 from .serializers import UserRegistrationSerializer, UserProfileSerializer, RoomCategorySerializer, RoomSerializer, ServiceCategorySerializer, \
-    ServiceSerializer, RoomStatusUpdateSerializer,CustomTokenObtainPairSerializer
+    ServiceSerializer, RoomStatusUpdateSerializer,CustomTokenObtainPairSerializer, AddBookingServiceSerializer, CheckInOutSerializer, \
+    BookingListDetailSerializer, BookingCreateSerializer
 from .perms import IsReceptionistOrHousekeeper, IsManagerOrReceptionist
 
 
@@ -188,10 +189,10 @@ class BookingViewSet(viewsets.ModelViewSet):
             receipt.total_amount += (service.price * quantity)
             receipt.save()
 
-        return Response({"message": "Add service successfully"}, status=status.HTTP_201_CREATED)\
+        return Response({"message": "Add service successfully"}, status=status.HTTP_201_CREATED)
 
     # /api/bookings/{id}/status/
-    @action(detail=True, IsReceptionistOrHousekeeper=['patch'], permission_classes=[IsManagerOrReceptionist])
+    @action(detail=True, methods=['patch'], permission_classes=[IsManagerOrReceptionist])
     def status(self, request, pk=None):
         booking = self.get_object()
         serializer = BookingStatusUpdateSerializer(booking, data=request.data, partial=True)
@@ -203,7 +204,7 @@ class BookingViewSet(viewsets.ModelViewSet):
 
 
 # /api/booking-rooms/{id}/check-in-out/
-class BookingRoomCheckInOutView(get_serializers.UpdateAPIView):
+class BookingRoomCheckInOutView(generics.UpdateAPIView):
     queryset = BookingRoom.objects.all()
     serializer_class = CheckInOutSerializer
     permission_classes = [IsManagerOrReceptionist]
