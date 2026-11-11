@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 
 r = DefaultRouter()
 r.register('rooms', views.PublicRoomViewSet, basename='rooms')
-r.register('services', views.PuclicServiceViewSet, basename='services')
+r.register('services', views.PublicServiceViewSet, basename='services')
 r.register('room-categories', views.RoomCategoryViewSet, basename='room-categories')
 r.register('service-categories', views.ServiceCategoryViewSet, basename='service-categories')
 r.register('bookings', views.BookingViewSet, basename='bookings')
@@ -21,7 +21,7 @@ urlpatterns = [
 
     path('auth/logout/', views.LogoutView.as_view(), name='auth_logout'),
 
-    path('booking-rooms/<int:pk>/check-in-out', BookingRoomCheckInOutView.as_view(), name='booking-room-checkin-out')
+    path('booking-rooms/<int:pk>/check-in-out', views.BookingRoomCheckInOutView.as_view(), name='booking-room-checkin-out')
 ]
 
 
