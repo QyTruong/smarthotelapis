@@ -38,7 +38,7 @@ schema_view = get_schema_view(
 
 
 urlpatterns = [
-    path('', include('smarthotel.urls')),
+    path('api/', include('smarthotel.urls')),
     path('admin/', admin_site.urls),
 
     # ckeditor

@@ -1,17 +1,25 @@
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.utils.decorators import method_decorator
 from rest_framework import viewsets, generics, parsers, permissions, status, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.views import APIView
 
 
 from . import serializers
-from .models import RoomCategory, Room, BookingRoom, User, Service, Booking, Receipt
-from .paginators import ServicePagination, RoomPagination
+from .models import RoomCategory, Room, BookingRoom, BookingService, User, Service, ServiceCategory, Booking, Receipt
+from .paginators import ServicePagination, RoomPagination, BookingPagination
 from .serializers import UserRegistrationSerializer, UserProfileSerializer, RoomCategorySerializer, RoomSerializer, ServiceCategorySerializer, \
     ServiceSerializer, RoomStatusUpdateSerializer,CustomTokenObtainPairSerializer, AddBookingServiceSerializer, CheckInOutSerializer, \
-    BookingListDetailSerializer, BookingCreateSerializer
-from .perms import IsReceptionistOrHousekeeper, IsManagerOrReceptionist
+    BookingListDetailSerializer, BookingCreateSerializer, BookingStatusUpdateSerializer, PaymentInitiateSerializer
+from .perms import IsReceptionistOrHousekeeper, IsManagerOrReceptionist, IsBookingOwnerOrStaff
+from .payment_strategies import PaymentStrategyFactory
+from .utils import send_receipt_email
 
 
 # /api/auth/login/
@@ -62,6 +70,7 @@ class RoomCategoryViewSet(viewsets.ViewSet, generics.ListAPIView):
 class PublicRoomViewSet(viewsets.ReadOnlyModelViewSet): 
     serializer_class = RoomSerializer
     permission_classes = [permissions.AllowAny]
+    pagination_class = RoomPagination
     
     def get_queryset(self):
         queryset = Room.objects.filter(active=True)
@@ -107,7 +116,7 @@ class RoomStatusUpdateView(generics.UpdateAPIView):
 
 # /api/service-categories/
 class ServiceCategoryViewSet(viewsets.ViewSet, generics.ListAPIView):
-    queryset = Service.objects.all()
+    queryset = ServiceCategory.objects.all()
     serializer_class = ServiceCategorySerializer
 
 
@@ -140,16 +149,23 @@ class PublicServiceViewSet(viewsets.ReadOnlyModelViewSet):
 # /api/bookings/
 class BookingViewSet(viewsets.ModelViewSet):
     queryset = Booking.objects.all().order_by('-created_at')
+    pagination_class = BookingPagination
 
     def get_permissions(self):
         if self.action in ['create', 'list', 'retrieve']:
             return [permissions.IsAuthenticated()]
+
+        if self.action == 'services':
+            return [IsBookingOwnerOrStaff()]
         
         return [IsManagerOrReceptionist()]
 
     def get_serializer_class(self):
         if self.action == 'create':
             return BookingCreateSerializer
+
+        if self.action == 'services':
+            return AddBookingServiceSerializer
         
         return BookingListDetailSerializer
 
@@ -205,7 +221,7 @@ class BookingViewSet(viewsets.ModelViewSet):
 
 # /api/booking-rooms/{id}/check-in-out/
 class BookingRoomCheckInOutView(generics.UpdateAPIView):
-    queryset = BookingRoom.objects.all()
+    queryset = BookingRoom.objects.all().order_by('-created_at')
     serializer_class = CheckInOutSerializer
     permission_classes = [IsManagerOrReceptionist]
 
@@ -235,3 +251,103 @@ class BookingRoomCheckInOutView(generics.UpdateAPIView):
 
         return Response({"message": f"Perform {action_type} successfully"})
 
+
+def _finalize_paid_receipt(receipt: Receipt, payment_method: str):
+    """Hàm dùng chung: cập nhật trạng thái PAID và gửi email hóa đơn PDF (Idempotent)."""
+    if receipt.payment_status == Receipt.PaymentStatus.PAID:
+        return
+
+    receipt.payment_status = Receipt.PaymentStatus.PAID
+    receipt.payment_method = payment_method
+    receipt.payment_date = timezone.now()
+    receipt.save()
+
+    try:
+        send_receipt_email(receipt)
+    except Exception as e:
+        print(f"Lỗi gửi email hóa đơn #{receipt.id}: {str(e)}")
+
+
+
+class ReceiptPayView(APIView):
+    """
+    POST /api/receipts/booking/{booking_id}/pay/
+    Khởi tạo thanh toán thông qua Strategy Pattern.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, booking_id):
+        try:
+            receipt = Receipt.objects.select_related('booking__user').get(booking_id=booking_id)
+        except Receipt.DoesNotExist:
+            return Response({"detail": "Hóa đơn không tồn tại."}, status=status.HTTP_404_NOT_FOUND)
+
+        if request.user.role not in ['ACCOUNTANT', 'MANAGER', 'RECEPTIONIST'] and receipt.booking.user != request.user:
+            return Response({"detail": "Bạn không có quyền thanh toán hóa đơn này."}, status=status.HTTP_403_FORBIDDEN)
+
+        if receipt.payment_status == Receipt.PaymentStatus.PAID:
+            return Response({"detail": "Hóa đơn này đã được thanh toán."}, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer = PaymentInitiateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        provider = serializer.validated_data['provider']
+        strategy = PaymentStrategyFactory.get_strategy(provider)
+        result = strategy.create_payment(receipt, request)
+
+        if result["status"] == "completed":
+            _finalize_paid_receipt(receipt, result["payment_method"])
+            return Response({"detail": result["message"]}, status=status.HTTP_200_OK)
+
+        return Response({
+            "detail": result["message"],
+            "payment_url": result["payment_url"]
+        }, status=status.HTTP_200_OK)
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class PaymentWebhookView(APIView):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    parser_classes = []
+
+    def post(self, request, provider):
+        try:
+            return self._handle_callback(request, provider)
+
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+            return Response(
+                {"detail": "Webhook processing failed"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+    def _handle_callback(self, request, provider):
+        strategy = PaymentStrategyFactory.get_strategy(provider)
+
+        verification = strategy.verify_callback(request)
+
+        if not verification["is_valid"]:
+            return Response(
+                verification["raw_response"],
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        receipt_id = verification.get("receipt_id")
+
+        if receipt_id:
+            try:
+                receipt = Receipt.objects.get(id=receipt_id)
+                _finalize_paid_receipt(
+                    receipt,
+                    verification["payment_method"]
+                )
+            except Receipt.DoesNotExist:
+                pass
+
+        return Response(
+            verification["raw_response"],
+            status=status.HTTP_200_OK
+        )

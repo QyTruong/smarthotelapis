@@ -120,7 +120,7 @@ class RoomSerializer(ImageSerializer):
     class Meta:
         model = Room
         ordering = ['name'] 
-        fields = ['id', 'name', 'capacity','description', 'price', 'image', 'room_category', 'room_category_id', 'active']
+        fields = ['id', 'name', 'capacity','description', 'price', 'image', 'room_category', 'room_category_id', 'status', 'active']
 
 class RoomStatusUpdateSerializer(serializers.ModelSerializer):
     # Use only for update room's status
@@ -212,10 +212,12 @@ class BookingListDetailSerializer(serializers.ModelSerializer):
     booking_rooms = BookingRoomSerializer(many=True, read_only=True)
     booking_services = BookingServiceSerializer(many=True, read_only=True)
     total_amount = serializers.DecimalField(source='receipt.total_amount', max_digits=12, decimal_places=2, read_only=True)
+    receipt_status = serializers.CharField(source='receipt.payment_status', read_only=True)
+
 
     class Meta:
         model = Booking
-        fields = ['id', 'user', 'status', 'special_requests', 'total_amount', 'booking_rooms', 'booking_services', 'created_at']
+        fields = ['id', 'user', 'status', 'receipt_status', 'special_requests', 'total_amount', 'booking_rooms', 'booking_services', 'created_at']
 
 
 class AddBookingServiceSerializer(serializers.Serializer):
@@ -235,7 +237,47 @@ class CheckInOutSerializer(serializers.Serializer):
     
 
 
+class ReceiptDetailSerializer(serializers.ModelSerializer):
+    room_charges = serializers.SerializerMethodField()
+    service_charges = serializers.SerializerMethodField()
+    customer_name = serializers.CharField(source='booking.user.username', read_only=True)
 
+    class Meta:
+        model = Receipt
+        fields = [
+            'id', 'booking', 'customer_name', 'total_amount', 
+            'payment_status', 'payment_method', 'payment_date', 
+            'room_charges', 'service_charges', 'created_at'
+        ]
+
+    def get_room_charges(self, obj):
+        rooms = obj.booking.booking_rooms.all()
+        return [
+            {
+                "room_name": br.room.name,
+                "nights": (br.end_date - br.start_date).days,
+                "price_per_night": br.price_per_night,
+                "total": (br.end_date - br.start_date).days * br.price_per_night
+            } for br in rooms
+        ]
+
+    def get_service_charges(self, obj):
+        services = obj.booking.booking_services.all()
+        return [
+            {
+                "service_name": bs.service.name,
+                "quantity": bs.quantity,
+                "unit_price": bs.unit_price,
+                "total": bs.quantity * bs.unit_price
+            } for bs in services
+        ]
+
+
+class PaymentInitiateSerializer(serializers.Serializer):
+    provider = serializers.ChoiceField(
+        choices=['stripe', 'cash'],
+        help_text="Chọn cổng thanh toán: stripe hoặc cash"
+    )
 
 
 
