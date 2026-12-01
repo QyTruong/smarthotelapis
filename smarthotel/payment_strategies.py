@@ -55,12 +55,7 @@ class StripePaymentStrategy(PaymentStrategy):
 
     def verify_callback(self, request) -> dict:
         payload = request._request.body
-        sig_header = request.headers.get("Stripe-Signature")
-        
-        # Debug
-        print("Payload length:", len(payload))
-        print("Signature exists:", bool(sig_header))
-        print("Webhook secret exists:", bool(settings.STRIPE_WEBHOOK_SECRET))
+        sig_header = request.headers.get("Stripe-Signature") 
 
         try:
             event = stripe.Webhook.construct_event(payload, sig_header, settings.STRIPE_WEBHOOK_SECRET)

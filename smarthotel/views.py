@@ -282,7 +282,6 @@ class ReceiptPayView(APIView):
         except Receipt.DoesNotExist:
             return Response({"detail": "Hóa đơn không tồn tại."}, status=status.HTTP_404_NOT_FOUND)
 
-        # Kiểm tra quyền sở hữu hoặc nhân viên kế toán/quản lý
         if request.user.role not in ['ACCOUNTANT', 'MANAGER', 'RECEPTIONIST'] and receipt.booking.user != request.user:
             return Response({"detail": "Bạn không có quyền thanh toán hóa đơn này."}, status=status.HTTP_403_FORBIDDEN)
 
@@ -296,12 +295,10 @@ class ReceiptPayView(APIView):
         strategy = PaymentStrategyFactory.get_strategy(provider)
         result = strategy.create_payment(receipt, request)
 
-        # Nếu là thanh toán tại chỗ (Cash) -> chốt hóa đơn và gửi mail ngay
         if result["status"] == "completed":
             _finalize_paid_receipt(receipt, result["payment_method"])
             return Response({"detail": result["message"]}, status=status.HTTP_200_OK)
 
-        # Nếu là thanh toán Online (Stripe / VNPay) -> trả về payment_url cho Frontend redirect
         return Response({
             "detail": result["message"],
             "payment_url": result["payment_url"]
@@ -315,10 +312,6 @@ class PaymentWebhookView(APIView):
     parser_classes = []
 
     def post(self, request, provider):
-        print("========== WEBHOOK RECEIVED ==========")
-        print("Provider:", provider)
-        print("Path:", request.path)
-
         try:
             return self._handle_callback(request, provider)
 
@@ -341,8 +334,6 @@ class PaymentWebhookView(APIView):
                 verification["raw_response"],
                 status=status.HTTP_400_BAD_REQUEST
             )
-
-        print("Webhook verified successfully!")
 
         receipt_id = verification.get("receipt_id")
 
