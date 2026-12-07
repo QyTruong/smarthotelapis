@@ -132,5 +132,3 @@ echo -e "${YELLOW}[6/6] Container status:${NC}"
     ps
 
 echo -e "${GREEN}========== DOCKER STARTED SUCCESSFULLY ==========${NC}"
-
-
